@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Choose from Google Drive</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { background: #111; color: #e8e6e1; font: 16px/1.5 -apple-system, system-ui, sans-serif;
+         display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; box-sizing: border-box; }
+  main { max-width: 22rem; }
+  h1 { font-size: 1.1rem; font-weight: 600; margin: 0 0 .5rem; }
+  p { margin: .25rem 0; color: #a8a59e; }
+  a.btn { display: inline-block; margin-top: 1rem; padding: .6rem 1.1rem; border: 1px solid #555; border-radius: 8px;
+          color: #e8e6e1; text-decoration: none; }
+  .err { color: #e59a8f; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Opening Google Drive…</h1>
+  <p id="msg">Choose the files or folders you want The Margin to read.</p>
+  <a id="back" class="btn" href="#" hidden>Back to The Margin</a>
+</main>
+<script>
+(function () {
+  'use strict';
+  // The token, key, app id and return scheme arrive in the URL FRAGMENT (never the query), so they are not sent to
+  // this host. Read them, then wipe the fragment from the address bar and history right away.
+  var params = new URLSearchParams(location.hash.replace(/^#/, ''));
+  var token = params.get('access_token') || '';
+  var apiKey = params.get('key') || '';
+  var appId = params.get('app_id') || '';
+  var scheme = params.get('return') || 'themargin-dev';
+  history.replaceState(null, '', location.pathname + location.search);
+
+  var ALLOWED_SCHEMES = ['themargin-dev', 'themargin'];   // where results may be sent
+  var title = document.getElementById('title');
+  var msg = document.getElementById('msg');
+  var back = document.getElementById('back');
+
+  function fail(text) {
+    title.textContent = 'Something went wrong';
+    msg.textContent = text;
+    msg.className = 'err';
+  }
+
+  if (ALLOWED_SCHEMES.indexOf(scheme) < 0) { return fail('Unknown return address.'); }
+  if (!token || !apiKey || !appId) { return fail('Open this page from The Margin app.'); }
+
+  function go(query) {
+    var url = scheme + '://drive-picked?' + query;
+    back.href = url;
+    back.hidden = false;
+    title.textContent = 'Returning to The Margin…';
+    location.replace(url);
+  }
+
+  function onPicked(data) {
+    var action = data[google.picker.Response.ACTION];
+    if (action === google.picker.Action.PICKED) {
+      var docs = data[google.picker.Response.DOCUMENTS] || [];
+      var ids = [], mimes = [];
+      docs.forEach(function (d) {
+        ids.push(encodeURIComponent(d[google.picker.Document.ID]));
+        mimes.push(encodeURIComponent(d[google.picker.Document.MIME_TYPE] || ''));
+      });
+      go('ids=' + ids.join(',') + '&mimes=' + mimes.join(','));
+    } else if (action === google.picker.Action.CANCEL) {
+      go('cancel=1');
+    }
+  }
+
+  function build() {
+    var files = new google.picker.DocsView(google.picker.ViewId.DOCS)
+      .setIncludeFolders(true)
+      .setSelectFolderEnabled(true);
+    var folders = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+      .setIncludeFolders(true)
+      .setSelectFolderEnabled(true)
+      .setMimeTypes('application/vnd.google-apps.folder');
+    new google.picker.PickerBuilder()
+      .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+      .setAppId(appId)
+      .setOAuthToken(token)
+      .setDeveloperKey(apiKey)
+      .setOrigin(location.protocol + '//' + location.host)
+      .addView(files)
+      .addView(folders)
+      .setCallback(onPicked)
+      .build()
+      .setVisible(true);
+    title.textContent = 'Google Drive';
+  }
+
+  var s = document.createElement('script');
+  s.src = 'https://apis.google.com/js/api.js';
+  s.async = true;
+  s.onload = function () {
+    gapi.load('picker', { callback: build, onerror: function () { fail('Google Picker could not load.'); } });
+  };
+  s.onerror = function () { fail('Could not reach Google. Check your connection.'); };
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>
